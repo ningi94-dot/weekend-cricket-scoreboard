@@ -499,3 +499,42 @@ test("AI team comparison excludes players without history from averages", () => 
   const known = players.filter((player) => player.matches > 0);
   assert.equal(known.reduce((sum, player) => sum + player.runs, 0) / known.length, 90);
 });
+
+test("declaration is available only after a completed over", () => {
+  const canDeclare = (legalBalls) => legalBalls >= 6 && legalBalls % 6 === 0;
+  assert.equal(canDeclare(0), false);
+  assert.equal(canDeclare(5), false);
+  assert.equal(canDeclare(6), true);
+  assert.equal(canDeclare(75), false);
+  assert.equal(canDeclare(78), true);
+});
+
+test("declared innings can preserve the full limit or use completed first-innings overs", () => {
+  const secondInningsLimit = (choice, legalBalls, scheduledOvers) => choice === "same" ? legalBalls : scheduledOvers * 6;
+  assert.equal(secondInningsLimit("same", 72, 20), 72);
+  assert.equal(secondInningsLimit("full", 72, 20), 120);
+});
+
+test("a Super Over innings ends at six legal balls or two wickets", () => {
+  const isComplete = (legalBalls, wickets) => legalBalls >= 6 || wickets >= 2;
+  assert.equal(isComplete(5, 1), false);
+  assert.equal(isComplete(6, 0), true);
+  assert.equal(isComplete(2, 2), true);
+});
+
+test("Super Over innings are excluded from aggregate player statistics", () => {
+  const innings = [
+    { id: "regular-1", inningsKind: "regulation" },
+    { id: "regular-2", inningsKind: "regulation" },
+    { id: "super-1", inningsKind: "super_over" },
+    { id: "super-2", inningsKind: "super_over" },
+  ];
+  assert.deepEqual(innings.filter((row) => row.inningsKind !== "super_over").map((row) => row.id), ["regular-1", "regular-2"]);
+});
+
+test("a tied Super Over returns to a captain decision", () => {
+  const result = (firstTotal, chaseTotal) => chaseTotal > firstTotal ? "chasing_team" : chaseTotal < firstTotal ? "defending_team" : "awaiting_decision";
+  assert.equal(result(12, 13), "chasing_team");
+  assert.equal(result(12, 11), "defending_team");
+  assert.equal(result(12, 12), "awaiting_decision");
+});

@@ -117,6 +117,13 @@ export async function PATCH(request: Request, context: { params: Promise<{ match
     if (updateError) throw updateError;
 
     if (match.status === "live" && update.overs_per_innings && update.overs_per_innings > match.overs_per_innings) {
+      const { error: activeLimitError } = await supabase
+        .from("innings")
+        .update({ max_legal_balls: update.overs_per_innings * 6 })
+        .eq("match_id", matchId)
+        .eq("innings_kind", "regulation")
+        .eq("status", "in_progress");
+      if (activeLimitError) throw activeLimitError;
       await reopenLatestOverLimitInnings(matchId, match.overs_per_innings, update.overs_per_innings);
     }
 
@@ -151,6 +158,7 @@ async function reopenLatestOverLimitInnings(matchId: string, oldOvers: number, n
     .update({
       status: "in_progress",
       completed_at: null,
+      max_legal_balls: newOvers * 6,
       bowler_id: overCompleted ? null : latest.bowler_id,
       pending_action: overCompleted ? "next_bowler" : null,
       pending_previous_bowler_id: overCompleted ? latest.bowler_id : null,
@@ -158,6 +166,10 @@ async function reopenLatestOverLimitInnings(matchId: string, oldOvers: number, n
     })
     .eq("id", latest.id);
   if (updateError) throw updateError;
+  if (latest.innings_kind !== "super_over" && latest.innings_number === 2) {
+    const { error: matchUpdateError } = await supabase.from("matches").update({ winner: null, tie_break_status: "none", result_method: null }).eq("id", matchId);
+    if (matchUpdateError) throw matchUpdateError;
+  }
 }
 
 export async function DELETE(request: Request, context: { params: Promise<{ matchId: string }> }) {

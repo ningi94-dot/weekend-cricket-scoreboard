@@ -70,6 +70,8 @@ export async function POST(request: Request, context: { params: Promise<{ matchI
       match_id: matchId,
       batting_team_side: battingSide,
       innings_number: 1,
+      innings_kind: "regulation",
+      max_legal_balls: match.overs_per_innings * 6,
       status: "in_progress",
       striker_id: body.strikerId,
       non_striker_id: nonStrikerId,

@@ -149,7 +149,7 @@ export function MatchCenterClient({ matchId }: { matchId: string }) {
       {selectedTab === "scorecard" && <ScorecardTab match={match} summaries={summaries} initialSide={selectedScorecardSide} />}
       {selectedTab === "stats" && <StatsTab summaries={summaries} />}
       {selectedTab === "balls" && <BallsTab match={match} summaries={summaries} players={players} />}
-      {selectedTab === "info" && <InfoTab match={match} squads={squads} players={players} onChanged={load} />}
+      {selectedTab === "info" && <InfoTab match={match} squads={squads} players={players} summaries={summaries} onChanged={load} />}
       {selectedTab === "record" && <RecordScoreTab match={match} players={players} squads={squads} summaries={summaries} innings={innings} onChanged={load} onDeliveryRecorded={applyRecordedDelivery} onInningsUpdated={applyInningsUpdate} />}
       {selectedTab === "corrections" && <CorrectionsTab match={match} players={players} squads={squads} summaries={summaries} onChanged={load} correctionsReady={correctionsReady} />}
     </section>
@@ -165,10 +165,10 @@ function SummaryTab({ match, current, summaries }: { match: MatchRow; current: R
     <div className="space-y-4">
       <section className="rounded-lg bg-[var(--brand-dark)] p-5 text-white">
         <p className="text-center text-sm font-bold text-amber-200">{teamName(match, current.innings.batting_team_side)}</p>
-        <p className="mt-1 text-center text-xs text-emerald-50">{ordinal(current.innings.innings_number)} innings</p>
+        <p className="mt-1 text-center text-xs text-emerald-50">{inningsLabel(current.innings)}</p>
         <p className="mt-2 text-center text-5xl font-black">{current.runs}-{current.wickets}</p>
         <div className="mt-4 grid grid-cols-3 gap-2 text-center text-sm">
-          <MiniMetric label="Overs" value={`${current.overs}/${match.overs_per_innings}`} />
+          <MiniMetric label="Overs" value={`${current.overs}/${formatOvers(current.innings.max_legal_balls ?? match.overs_per_innings * 6)}`} />
           <MiniMetric label="CRR" value={formatRate(current.runRate)} />
           <MiniMetric label="Extras" value={current.extras.total} />
         </div>
@@ -187,7 +187,8 @@ function SummaryTab({ match, current, summaries }: { match: MatchRow; current: R
 function ScorecardTab({ match, summaries, initialSide }: { match: MatchRow; summaries: ReturnType<typeof summarizeInnings>[]; initialSide: "a" | "b" }) {
   const router = useRouter();
   const [side, setSide] = useState<"a" | "b">(initialSide);
-  const summary = summaries.find((item) => item.innings.batting_team_side === side);
+  const summary = summaries.find((item) => item.innings.batting_team_side === side && item.innings.innings_kind !== "super_over");
+  const superOvers = summaries.filter((item) => item.innings.batting_team_side === side && item.innings.innings_kind === "super_over");
   useEffect(() => { setSide(initialSide); }, [initialSide]);
   function chooseSide(nextSide: "a" | "b") {
     setSide(nextSide);
@@ -204,13 +205,20 @@ function ScorecardTab({ match, summaries, initialSide }: { match: MatchRow; summ
           <FigureTable title="Batting scorecard" columns={["Batter", "Dismissal", "R", "B", "4s", "6s", "SR"]} rows={summary.batters.map((batter) => [batter.name, batter.dismissalText, batter.runs, batter.balls, batter.fours, batter.sixes, formatRate(batter.strikeRate)])} />
           <div className="rounded-lg bg-white p-4 text-sm">
             <p><strong>Extras:</strong> {summary.extras.total} (wd {summary.extras.wides}, nb {summary.extras.noBalls}, b {summary.extras.byes}, lb {summary.extras.legByes})</p>
-            <p className="mt-1"><strong>Total:</strong> {summary.runs}-{summary.wickets} in {summary.overs} overs - RR {formatRate(summary.runRate)}</p>
+            <p className="mt-1"><strong>Total:</strong> {summary.runs}-{summary.wickets}{summary.innings.is_declared ? " declared" : ""} in {summary.overs} overs - RR {formatRate(summary.runRate)}</p>
           </div>
           <FigureTable title="Bowling figures" columns={["Bowler", "O", "M", "R", "W", "Wd", "Nb", "Econ"]} rows={summary.bowlers.map((bowler) => [bowler.name, formatOvers(bowler.legalBalls), bowler.maidens, bowler.runs, bowler.wickets, bowler.wideRuns, bowler.noBallRuns, formatRate(bowler.economy)])} />
           <ListPanel title="Fall of wickets" items={summary.fallOfWickets} empty="No wickets have fallen." />
           <ListPanel title="Partnerships" items={summary.partnerships} empty="No partnership data yet." />
         </>
       )}
+      {superOvers.map((superOver) => (
+        <section key={superOver.innings.id} className="space-y-3 rounded-lg border border-violet-200 bg-violet-50 p-4">
+          <div><p className="text-xs font-bold uppercase tracking-[0.14em] text-violet-700">Super Over {superOver.innings.super_over_round}</p><p className="text-2xl font-black">{superOver.runs}-{superOver.wickets} ({superOver.overs})</p></div>
+          <FigureTable title="Batting" columns={["Batter", "R", "B", "4s", "6s", "SR"]} rows={superOver.batters.map((batter) => [batter.name, batter.runs, batter.balls, batter.fours, batter.sixes, formatRate(batter.strikeRate)])} />
+          <FigureTable title="Bowling" columns={["Bowler", "O", "R", "W", "Econ"]} rows={superOver.bowlers.map((bowler) => [bowler.name, formatOvers(bowler.legalBalls), bowler.runs, bowler.wickets, formatRate(bowler.economy)])} />
+        </section>
+      ))}
     </div>
   );
 }
@@ -234,10 +242,10 @@ function BallsTab({ match, summaries, players }: { match: MatchRow; summaries: R
   return (
     <div className="space-y-4">
       <div className="flex gap-2 overflow-x-auto">
-        {summaries.map((item) => <button key={item.innings.id} onClick={() => setSelectedView(item.innings.id)} className={`min-h-10 shrink-0 rounded-lg px-3 text-sm font-bold ${!isComparison && summary.innings.id === item.innings.id ? "bg-[var(--brand)] text-white" : "bg-white text-[var(--muted)]"}`}>{ordinal(item.innings.innings_number)} Innings</button>)}
+        {summaries.map((item) => <button key={item.innings.id} onClick={() => setSelectedView(item.innings.id)} className={`min-h-10 shrink-0 rounded-lg px-3 text-sm font-bold ${!isComparison && summary.innings.id === item.innings.id ? "bg-[var(--brand)] text-white" : "bg-white text-[var(--muted)]"}`}>{inningsLabel(item.innings)}</button>)}
         <button onClick={() => setSelectedView("comparison")} className={`min-h-10 shrink-0 rounded-lg px-3 text-sm font-bold ${isComparison ? "bg-[var(--brand)] text-white" : "bg-white text-[var(--muted)]"}`}>Comparison</button>
       </div>
-      {isComparison ? <ScoreProgressionChart match={match} summaries={summaries} players={players} /> : summary.oversBreakdown.map((over) => (
+      {isComparison ? <ScoreProgressionChart match={match} summaries={summaries.filter((item) => item.innings.innings_kind !== "super_over")} players={players} /> : summary.oversBreakdown.map((over) => (
         <section key={over.overNumber} className="rounded-lg bg-white p-4">
           <div className="mb-3 flex items-center justify-between"><h3 className="font-bold">Over {over.overNumber + 1}</h3><span className="text-sm text-[var(--muted)]">{over.runs} runs - {over.scoreAfterOver}</span></div>
           <div className="space-y-2">
@@ -256,7 +264,7 @@ function BallsTab({ match, summaries, players }: { match: MatchRow; summaries: R
   );
 }
 
-function InfoTab({ match, squads, players, onChanged }: { match: MatchRow; squads: SquadRow[]; players: PlayerRow[]; onChanged: () => Promise<void> }) {
+function InfoTab({ match, squads, players, summaries, onChanged }: { match: MatchRow; squads: SquadRow[]; players: PlayerRow[]; summaries: ReturnType<typeof summarizeInnings>[]; onChanged: () => Promise<void> }) {
   const [isScorer, setIsScorer] = useState(false);
   const [message, setMessage] = useState("");
   const [messageTone, setMessageTone] = useState<"error" | "success">("error");
@@ -268,6 +276,8 @@ function InfoTab({ match, squads, players, onChanged }: { match: MatchRow; squad
   const [oversPerInnings, setOversPerInnings] = useState(match.overs_per_innings);
   const [countsTowardCareerStats, setCountsTowardCareerStats] = useState(match.counts_toward_career_stats);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
+  const [declarationLength, setDeclarationLength] = useState<"same" | "full">("full");
+  const [isChangingDeclaration, setIsChangingDeclaration] = useState(false);
   useEffect(() => { fetch("/api/scorer/me").then((res) => res.json()).then((data) => setIsScorer(Boolean(data.isScorer))).catch(() => setIsScorer(false)); }, []);
   useEffect(() => {
     setTeamAName(match.team_a_name);
@@ -278,6 +288,8 @@ function InfoTab({ match, squads, players, onChanged }: { match: MatchRow; squad
     setCountsTowardCareerStats(match.counts_toward_career_stats);
   }, [match.team_a_name, match.team_b_name, match.start_time, match.location, match.overs_per_innings, match.counts_toward_career_stats]);
   const names = new Map(players.map((player) => [player.id, player.name]));
+  const firstInnings = summaries.find((summary) => summary.innings.innings_kind !== "super_over" && summary.innings.innings_number === 1) ?? null;
+  const secondInningsStarted = summaries.some((summary) => summary.innings.innings_kind !== "super_over" && summary.innings.innings_number === 2);
   const matchInfoEditable = match.status !== "completed";
   function cancelMatchInfoEdit() {
     setTeamAName(match.team_a_name);
@@ -329,6 +341,38 @@ function InfoTab({ match, squads, players, onChanged }: { match: MatchRow; squad
     }
     window.location.href = "/matches";
   }
+  async function declareInnings() {
+    if (!firstInnings) return;
+    const secondInningsOvers = declarationLength === "same" ? firstInnings.overs : `${match.overs_per_innings}.0`;
+    if (!window.confirm(`Declare at ${firstInnings.runs}-${firstInnings.wickets} after ${firstInnings.overs} overs? The chase will be limited to ${secondInningsOvers} overs.`)) return;
+    setIsChangingDeclaration(true);
+    const response = await fetch(`/api/matches/${match.id}/declare`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ secondInningsLength: declarationLength }) });
+    const body = await response.json().catch(() => null);
+    setIsChangingDeclaration(false);
+    if (!response.ok) {
+      setMessageTone("error");
+      setMessage(body?.message ?? "Unable to declare the innings.");
+      return;
+    }
+    setMessageTone("success");
+    setMessage("Innings declared.");
+    await onChanged();
+  }
+  async function reopenDeclaredInnings() {
+    if (!window.confirm("Reopen the declared first innings? Scoring can continue from the existing total.")) return;
+    setIsChangingDeclaration(true);
+    const response = await fetch(`/api/matches/${match.id}/declare`, { method: "DELETE" });
+    const body = await response.json().catch(() => null);
+    setIsChangingDeclaration(false);
+    if (!response.ok) {
+      setMessageTone("error");
+      setMessage(body?.message ?? "Unable to reopen the innings.");
+      return;
+    }
+    setMessageTone("success");
+    setMessage("First innings reopened.");
+    await onChanged();
+  }
   return (
     <div className="space-y-4">
       {message && <p className={`rounded-lg p-3 text-sm ${messageTone === "success" ? "bg-emerald-50 text-[var(--brand-dark)]" : "bg-red-50 text-red-700"}`}>{message}</p>}
@@ -379,6 +423,28 @@ function InfoTab({ match, squads, players, onChanged }: { match: MatchRow; squad
           </dl>
         )}
       </section>
+      {isScorer && match.status === "live" && firstInnings && !secondInningsStarted && (
+        <section className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+          <h2 className="font-bold">Declare first innings</h2>
+          {firstInnings.innings.is_declared ? (
+            <>
+              <p className="mt-2 text-sm text-amber-900">Declared at {firstInnings.runs}-{firstInnings.wickets} after {firstInnings.overs} overs.</p>
+              <button type="button" onClick={() => void reopenDeclaredInnings()} disabled={isChangingDeclaration} className="mt-3 min-h-11 w-full rounded-lg border border-amber-300 bg-white text-sm font-bold text-amber-900 disabled:opacity-60">{isChangingDeclaration ? "Reopening..." : "Reopen innings"}</button>
+            </>
+          ) : (
+            <>
+              <label className="mt-3 block text-sm font-semibold">Second innings length
+                <select value={declarationLength} onChange={(event) => setDeclarationLength(event.target.value as "same" | "full")} className="mt-1 min-h-11 w-full rounded-lg border border-amber-200 bg-white px-3 font-normal">
+                  <option value="full">Full {match.overs_per_innings} overs</option>
+                  <option value="same">Same as first innings ({firstInnings.overs} overs)</option>
+                </select>
+              </label>
+              <button type="button" onClick={() => void declareInnings()} disabled={isChangingDeclaration || firstInnings.legalBalls < 6 || firstInnings.legalBalls % 6 !== 0} className="mt-3 min-h-11 w-full rounded-lg bg-amber-600 text-sm font-bold text-white disabled:opacity-50">{isChangingDeclaration ? "Declaring..." : "Declare innings"}</button>
+              {firstInnings.legalBalls % 6 !== 0 && <p className="mt-2 text-xs font-semibold text-amber-900">Declaration becomes available at the end of the current over.</p>}
+            </>
+          )}
+        </section>
+      )}
       <section className={`rounded-lg border p-4 ${match.counts_toward_career_stats ? "border-[var(--line)] bg-white" : "border-amber-200 bg-amber-50"}`}>
         <h2 className="font-bold">Career statistics</h2>
         <label className="mt-3 flex items-start gap-2 text-sm font-semibold">
@@ -415,8 +481,11 @@ function RecordScoreTab({ match, players, squads, summaries, innings, onChanged,
   const [message, setMessage] = useState("");
   const currentInnings = innings.find((item) => item.status === "in_progress");
   const currentSummary = summaries.find((summary) => summary.innings.id === currentInnings?.id) ?? null;
-  const firstSummary = summaries.find((summary) => summary.innings.innings_number === 1) ?? null;
-  const secondSummary = summaries.find((summary) => summary.innings.innings_number === 2) ?? null;
+  const firstSummary = summaries.find((summary) => summary.innings.innings_kind !== "super_over" && summary.innings.innings_number === 1) ?? null;
+  const secondSummary = summaries.find((summary) => summary.innings.innings_kind !== "super_over" && summary.innings.innings_number === 2) ?? null;
+  const superOverSummaries = summaries.filter((summary) => summary.innings.innings_kind === "super_over");
+  const latestSuperOverRound = Math.max(0, ...superOverSummaries.map((summary) => summary.innings.super_over_round ?? 0));
+  const latestSuperOverInnings = superOverSummaries.filter((summary) => summary.innings.super_over_round === latestSuperOverRound);
 
   useEffect(() => { fetch("/api/scorer/me").then((res) => res.json()).then((data) => setIsScorer(Boolean(data.isScorer))).catch(() => setIsScorer(false)); }, []);
 
@@ -451,6 +520,10 @@ function RecordScoreTab({ match, players, squads, summaries, innings, onChanged,
   }
   if (match.status === "upcoming") return <StartMatchForm match={match} players={players} squads={squads} onChanged={onChanged} />;
   if (!currentInnings && firstSummary?.innings.status === "completed" && !secondSummary) return <StartSecondInningsForm match={match} players={players} squads={squads} firstSummary={firstSummary} onChanged={onChanged} />;
+  if (!currentInnings && match.tie_break_status === "awaiting_decision") return <SuperOverDecisionForm match={match} players={players} squads={squads} onChanged={onChanged} />;
+  if (!currentInnings && match.tie_break_status === "super_over" && latestSuperOverInnings.length === 1 && latestSuperOverInnings[0].innings.status === "completed") {
+    return <SuperOverSetupForm action="start_chase" fixedBattingSide={oppositeSide(latestSuperOverInnings[0].innings.batting_team_side)} match={match} players={players} squads={squads} onChanged={onChanged} />;
+  }
   if (!currentInnings || !currentSummary) return <EmptyPanel title="No live innings" text="This match is not currently ready for delivery recording." />;
   return <ScoringPanel match={match} players={players} squads={squads} innings={currentInnings} summary={currentSummary} onChanged={onChanged} onDeliveryRecorded={onDeliveryRecorded} onInningsUpdated={onInningsUpdated} />;
 }
@@ -600,7 +673,7 @@ function StartSecondInningsForm({ match, players, squads, firstSummary, onChange
   return (
     <form onSubmit={(event) => void startSecondInnings(event)} className="space-y-4 rounded-lg bg-white p-4">
       <h2 className="text-lg font-bold">Start Second Innings</h2>
-      <p className="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900">{teamName(match, battingSide)} need {firstSummary.runs + 1} to win.</p>
+      <p className="rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900">{teamName(match, battingSide)} need {firstSummary.runs + 1} to win in {formatOvers(match.regulation_second_innings_max_legal_balls ?? match.overs_per_innings * 6)} overs.</p>
       {message && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{message}</p>}
       <PlayerSelect label="Striker" value={strikerId} rows={battingPlayers.filter((row) => row.player_id !== nonStrikerId)} names={names} onChange={setStrikerId} />
       <PlayerSelect label="Non-striker" value={nonStrikerId} rows={battingPlayers.filter((row) => row.player_id !== strikerId)} names={names} onChange={setNonStrikerId} allowEmpty={allowNoNonStriker} emptyLabel="No non-striker" />
@@ -612,17 +685,101 @@ function StartSecondInningsForm({ match, players, squads, firstSummary, onChange
   );
 }
 
+function SuperOverDecisionForm({ match, players, squads, onChanged }: { match: MatchRow; players: PlayerRow[]; squads: SquadRow[]; onChanged: () => Promise<void> }) {
+  const [message, setMessage] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  async function recordTie() {
+    if (!window.confirm("Record this match as a tie instead of playing a Super Over?")) return;
+    setIsSaving(true);
+    const response = await fetch(`/api/matches/${match.id}/super-over`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "record_tie" }) });
+    const body = await response.json().catch(() => null);
+    setIsSaving(false);
+    if (!response.ok) setMessage(body?.message ?? "Unable to record the tie.");
+    else await onChanged();
+  }
+  return (
+    <div className="space-y-4">
+      <section className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+        <h2 className="text-lg font-black">Scores are tied</h2>
+        <p className="mt-1 text-sm text-amber-900">Choose whether to record a tie or play a Super Over.</p>
+        {message && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{message}</p>}
+        <button type="button" onClick={() => void recordTie()} disabled={isSaving} className="mt-3 min-h-11 w-full rounded-lg border border-amber-300 bg-white text-sm font-bold text-amber-900 disabled:opacity-60">{isSaving ? "Saving..." : "Record as tie"}</button>
+      </section>
+      <SuperOverSetupForm action="start_round" match={match} players={players} squads={squads} onChanged={onChanged} />
+    </div>
+  );
+}
+
+function SuperOverSetupForm({ action, fixedBattingSide, match, players, squads, onChanged }: { action: "start_round" | "start_chase"; fixedBattingSide?: "a" | "b"; match: MatchRow; players: PlayerRow[]; squads: SquadRow[]; onChanged: () => Promise<void> }) {
+  const [battingSide, setBattingSide] = useState<"a" | "b">(fixedBattingSide ?? "a");
+  const selectedBattingSide = fixedBattingSide ?? battingSide;
+  const battingRows = useMemo(() => rowsForSide(squads, match, selectedBattingSide), [squads, match, selectedBattingSide]);
+  const bowlingRows = useMemo(() => rowsForSide(squads, match, oppositeSide(selectedBattingSide)), [squads, match, selectedBattingSide]);
+  const names = new Map(players.map((player) => [player.id, player.name]));
+  const [strikerId, setStrikerId] = useState("");
+  const [nonStrikerId, setNonStrikerId] = useState("");
+  const [bowlerId, setBowlerId] = useState("");
+  const [wicketKeeperId, setWicketKeeperId] = useState("");
+  const [umpireId, setUmpireId] = useState("");
+  const [message, setMessage] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const allowNoNonStriker = Boolean(match.single_batter_mode);
+
+  useEffect(() => {
+    setStrikerId(battingRows[0]?.player_id ?? "");
+    setNonStrikerId(battingRows[1]?.player_id ?? "");
+    setBowlerId(bowlingRows[0]?.player_id ?? "");
+    setWicketKeeperId(bowlingRows[1]?.player_id ?? bowlingRows[0]?.player_id ?? "");
+    setUmpireId(battingRows[2]?.player_id ?? battingRows[0]?.player_id ?? "");
+  }, [battingRows, bowlingRows]);
+
+  async function start(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setIsSaving(true);
+    const response = await fetch(`/api/matches/${match.id}/super-over`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action, battingSide: selectedBattingSide, strikerId, nonStrikerId: allowNoNonStriker ? nonStrikerId || null : nonStrikerId, bowlerId, wicketKeeperId, umpireId }),
+    });
+    const body = await response.json().catch(() => null);
+    setIsSaving(false);
+    if (!response.ok) setMessage(body?.message ?? "Unable to start the Super Over.");
+    else await onChanged();
+  }
+
+  return (
+    <form onSubmit={(event) => void start(event)} className="space-y-4 rounded-lg bg-white p-4">
+      <h2 className="text-lg font-black">{action === "start_round" ? "Start Super Over" : "Start Super Over chase"}</h2>
+      <p className="rounded-lg bg-violet-50 p-3 text-sm font-semibold text-violet-900">One over per team. The innings ends after six legal balls or two wickets.</p>
+      {message && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{message}</p>}
+      {action === "start_round" ? (
+        <label className="block text-sm font-semibold">Team batting first<select value={battingSide} onChange={(event) => setBattingSide(event.target.value as "a" | "b")} className="mt-1 min-h-11 w-full rounded-lg border border-[var(--line)] bg-white px-3 font-normal"><option value="a">{match.team_a_name}</option><option value="b">{match.team_b_name}</option></select></label>
+      ) : <p className="text-sm font-bold">{teamName(match, selectedBattingSide)} batting</p>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <PlayerSelect label="Striker" value={strikerId} rows={battingRows.filter((row) => row.player_id !== nonStrikerId)} names={names} onChange={setStrikerId} />
+        <PlayerSelect label="Non-striker" value={nonStrikerId} rows={battingRows.filter((row) => row.player_id !== strikerId)} names={names} onChange={setNonStrikerId} allowEmpty={allowNoNonStriker} emptyLabel="No non-striker" />
+        <PlayerSelect label="Bowler" value={bowlerId} rows={bowlingRows} names={names} onChange={setBowlerId} />
+        <PlayerSelect label="Wicket keeper" value={wicketKeeperId} rows={bowlingRows} names={names} onChange={setWicketKeeperId} />
+        <PlayerSelect label="Umpire" value={umpireId} rows={battingRows} names={names} onChange={setUmpireId} />
+      </div>
+      <button disabled={isSaving} className="min-h-12 w-full rounded-lg bg-violet-700 text-sm font-bold text-white disabled:opacity-60">{isSaving ? "Starting..." : action === "start_round" ? "Start Super Over" : "Start chase"}</button>
+    </form>
+  );
+}
+
 function ResultPanel({ match, summaries }: { match: MatchRow; summaries: ReturnType<typeof summarizeInnings>[] }) {
-  const first = summaries.find((summary) => summary.innings.innings_number === 1);
-  const second = summaries.find((summary) => summary.innings.innings_number === 2);
+  const first = summaries.find((summary) => summary.innings.innings_kind !== "super_over" && summary.innings.innings_number === 1);
+  const second = summaries.find((summary) => summary.innings.innings_kind !== "super_over" && summary.innings.innings_number === 2);
+  const superOvers = summaries.filter((summary) => summary.innings.innings_kind === "super_over");
   return (
     <section className="rounded-lg bg-white p-5 text-center shadow-sm">
       <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--brand)]">Match result</p>
-      <h2 className="mt-2 text-2xl font-black">{match.winner === "Tie" ? "Match tied" : `${match.winner ?? "Result"} won`}</h2>
+      <h2 className="mt-2 text-2xl font-black">{match.winner === "Tie" ? "Match tied" : `${match.winner ?? "Result"} won${match.result_method === "super_over" ? " after Super Over" : ""}`}</h2>
       <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
-        {first && <div className="rounded-lg bg-stone-50 p-3"><p className="font-bold">{teamName(match, first.innings.batting_team_side)}</p><p>{first.runs}-{first.wickets} ({first.overs})</p></div>}
+        {first && <div className="rounded-lg bg-stone-50 p-3"><p className="font-bold">{teamName(match, first.innings.batting_team_side)}</p><p>{first.runs}-{first.wickets}{first.innings.is_declared ? " dec" : ""} ({first.overs})</p></div>}
         {second && <div className="rounded-lg bg-stone-50 p-3"><p className="font-bold">{teamName(match, second.innings.batting_team_side)}</p><p>{second.runs}-{second.wickets} ({second.overs})</p></div>}
       </div>
+      {superOvers.length > 0 && <div className="mt-4 border-t border-[var(--line)] pt-4"><p className="text-xs font-bold uppercase tracking-[0.14em] text-violet-700">Super Over</p><div className="mt-2 grid gap-2 sm:grid-cols-2">{superOvers.map((summary) => <div key={summary.innings.id} className="rounded-lg bg-violet-50 p-3"><p className="font-bold">Round {summary.innings.super_over_round}: {teamName(match, summary.innings.batting_team_side)}</p><p>{summary.runs}-{summary.wickets} ({summary.overs})</p></div>)}</div></div>}
     </section>
   );
 }
@@ -673,7 +830,7 @@ function ScoringPanel({ match, players, squads, innings, summary, onChanged, onD
     setIsSubmitting(true);
     const isFieldingExtra = extraType === "bye" || extraType === "leg_bye";
     const response = await fetch(`/api/matches/${match.id}/record`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ batterRuns: !extraType || extraType === "no_ball" ? runs : 0, extraType: extraType || undefined, extraRuns: extraType === "wide" ? runs + 1 : isFieldingExtra ? runs : extraType === "no_ball" ? 1 : 0, noBallRunsSource: extraType === "no_ball" ? noBallRunsSource : undefined, isWicket: wicket, dismissal, dismissedPlayerId, fielderId: dismissalNeedsFielder(dismissal) ? fielderId : undefined, catchDropped, catchDropFielderId: catchDropped ? catchDropFielderId : undefined, strikerId, nonStrikerId: allowNoNonStriker ? nonStrikerId || null : nonStrikerId, bowlerId }) });
-    const body = await response.json().catch(() => null) as ({ delivery?: DeliveryRow; innings?: InningsRow; match?: MatchRow | null; message?: string; matchComplete?: boolean; inningsComplete?: boolean; winner?: string | null; noNonStrikerWarning?: boolean; pendingAction?: "incoming_batter" | "next_bowler" | null } | null);
+    const body = await response.json().catch(() => null) as ({ delivery?: DeliveryRow; innings?: InningsRow; match?: MatchRow | null; message?: string; matchComplete?: boolean; inningsComplete?: boolean; winner?: string | null; tieDecisionRequired?: boolean; noNonStrikerWarning?: boolean; pendingAction?: "incoming_batter" | "next_bowler" | null } | null);
     if (!response.ok) {
       setMessage(body?.message ?? "Unable to record delivery.");
       setSelectedRun(null);
@@ -686,7 +843,7 @@ function ScoringPanel({ match, players, squads, innings, summary, onChanged, onD
       setFielderId(bowlingRows[0]?.player_id ?? "");
       setCatchDropped(false);
       setCatchDropFielderId(bowlingRows[0]?.player_id ?? "");
-      setMessage(body?.matchComplete ? `Match complete. ${body.winner === "Tie" ? "Match tied." : `${body.winner} won.`}` : body?.inningsComplete ? "Delivery saved. Innings complete." : body?.noNonStrikerWarning ? "Only one legal batter remains. Non-striker is blank, so strike will not rotate." : body?.pendingAction === "incoming_batter" ? dismissal === "run_out" ? "Run out saved. Choose the incoming batter and their end." : "Wicket saved. Choose the incoming batter." : body?.pendingAction === "next_bowler" ? "Over complete. Choose the next bowler." : "Delivery saved.");
+      setMessage(body?.matchComplete ? `Match complete. ${body.winner === "Tie" ? "Match tied." : `${body.winner} won.`}` : body?.tieDecisionRequired ? "Scores tied. Choose a tie or Super Over." : body?.inningsComplete ? "Delivery saved. Innings complete." : body?.noNonStrikerWarning ? "Only one legal batter remains. Non-striker is blank, so strike will not rotate." : body?.pendingAction === "incoming_batter" ? dismissal === "run_out" ? "Run out saved. Choose the incoming batter and their end." : "Wicket saved. Choose the incoming batter." : body?.pendingAction === "next_bowler" ? "Over complete. Choose the next bowler." : "Delivery saved.");
       if (body?.inningsComplete || body?.matchComplete) {
         await onChanged();
       } else if (body?.delivery && body.innings) {
@@ -762,11 +919,11 @@ function ScoringPanel({ match, players, squads, innings, summary, onChanged, onD
       <section className="rounded-lg bg-[var(--brand-dark)] p-3 text-white">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-bold text-amber-200">{teamName(match, innings.batting_team_side)}, {ordinal(innings.innings_number)} innings</p>
+            <p className="text-xs font-bold text-amber-200">{teamName(match, innings.batting_team_side)}, {inningsLabel(innings)}</p>
             <p className="mt-1 text-4xl font-black leading-none">{summary.runs}-{summary.wickets}</p>
           </div>
           <div className="shrink-0 text-right text-emerald-50">
-            <p className="text-xl font-black leading-tight">Ov {summary.overs}/{match.overs_per_innings}</p>
+            <p className="text-xl font-black leading-tight">Ov {summary.overs}/{formatOvers(innings.max_legal_balls ?? match.overs_per_innings * 6)}</p>
             <p className="text-base font-black leading-tight">CRR {formatRate(summary.runRate)}</p>
           </div>
         </div>
@@ -1262,7 +1419,7 @@ function TeamComparison({ match, summaries }: { match: MatchRow; summaries: Retu
   return (
     <section className="grid grid-cols-2 gap-3">
       {(["a", "b"] as const).map((side) => {
-        const summary = summaries.find((item) => item.innings.batting_team_side === side);
+        const summary = summaries.find((item) => item.innings.batting_team_side === side && item.innings.innings_kind !== "super_over");
         return (
           <Link key={side} href={`/matches/${match.id}?tab=scorecard&side=${side}`} className="rounded-lg bg-white p-4 transition hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]">
             <p className="truncate text-sm font-black">{teamName(match, side)}</p>
@@ -1747,6 +1904,10 @@ function StatusPill({ status }: { status: MatchRow["status"] }) {
 
 function ordinal(value: number) {
   return value === 1 ? "1st" : value === 2 ? "2nd" : value === 3 ? "3rd" : `${value}th`;
+}
+
+function inningsLabel(innings: InningsRow) {
+  return innings.innings_kind === "super_over" ? `Super Over ${innings.super_over_round ?? ""}`.trim() : `${ordinal(innings.innings_number)} innings${innings.is_declared ? " (declared)" : ""}`;
 }
 
 function formatDate(date: string) {

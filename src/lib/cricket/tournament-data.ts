@@ -56,7 +56,8 @@ async function loadRelatedTournamentRows(matches: MatchRow[]) {
       (ids, from, to) => supabase.from("innings").select("*").in("match_id", ids).order("match_id").order("innings_number").order("id").range(from, to),
     ),
   ]);
-  const inningsIds = innings.map((inningsRow) => inningsRow.id);
+  const regulationInnings = innings.filter((inningsRow) => inningsRow.innings_kind !== "super_over");
+  const inningsIds = regulationInnings.map((inningsRow) => inningsRow.id);
   const deliveries = inningsIds.length
     ? await fetchAllPagesByIdChunks<DeliveryRow>(
       inningsIds,
@@ -64,5 +65,5 @@ async function loadRelatedTournamentRows(matches: MatchRow[]) {
     )
     : [];
 
-  return { squads, innings, deliveries };
+  return { squads, innings: regulationInnings, deliveries };
 }

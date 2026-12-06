@@ -20,7 +20,7 @@ export function tournamentLeaders(matches: MatchRow[], players: PlayerRow[], squ
     playerMatches.add(squad.match_id);
     matchesPlayedByPlayer.set(squad.player_id, playerMatches);
   }
-  const summaries = inningsRows.filter((innings) => matchIds.has(innings.match_id)).map((innings) => summarizeInnings(innings, deliveries, players));
+  const summaries = inningsRows.filter((innings) => matchIds.has(innings.match_id) && innings.innings_kind !== "super_over").map((innings) => summarizeInnings(innings, deliveries, players));
   const playerNames = new Map(players.map((player) => [player.id, player.name]));
   const batting = new Map<string, { playerId: string; name: string; runs: number; balls: number; innings: number; matches: number; dismissals: number; strikeRate: number | null; average: number | null }>();
   const bowling = new Map<string, { playerId: string; name: string; wickets: number; runs: number; legalBalls: number; maidens: number; economy: number | null }>();

@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { apiErrorResponse } from "@/lib/api/error-response";
 import { type ExtraType, type NoBallRunsSource, normalizeDeliveryRuns } from "@/lib/cricket/scoring";
-import { deliveryRuns, dismissalNeedsFielder, type DeliveryRow, type InningsRow } from "@/lib/cricket/stats";
+import { recalculateMatchResult } from "@/lib/cricket/recalculate-match-result";
+import { dismissalNeedsFielder, type DeliveryRow } from "@/lib/cricket/stats";
 import { requireScorerSession } from "@/lib/scorer/session";
-import { fetchAllPages, fetchAllPagesByIdChunks } from "@/lib/supabase/fetch-all";
+import { fetchAllPages } from "@/lib/supabase/fetch-all";
 import { getSupabaseServiceClient } from "@/lib/supabase/server";
 
 type AddDeliveryBody = {
@@ -141,43 +142,6 @@ export async function POST(request: Request, context: { params: Promise<{ matchI
   } catch (error) {
     return apiErrorResponse(error, "Unable to add this delivery.");
   }
-}
-
-async function recalculateMatchResult(matchId: string, match: { status: string; winner?: string | null; team_a_name: string; team_b_name: string }) {
-  const supabase = getSupabaseServiceClient();
-  const innings = await fetchAllPages<InningsRow>((from, to) => supabase.from("innings").select("*").eq("match_id", matchId).order("innings_number").range(from, to));
-  const inningsIds = innings.map((row) => row.id);
-  if (!inningsIds.length) return;
-
-  const deliveries = await fetchAllPagesByIdChunks<DeliveryRow>(
-    inningsIds,
-    (ids, from, to) => supabase.from("deliveries").select("*").in("innings_id", ids).order("innings_id").order("sequence_number").range(from, to),
-  );
-  const runsByInnings = new Map<string, number>();
-  for (const delivery of deliveries) {
-    runsByInnings.set(delivery.innings_id, (runsByInnings.get(delivery.innings_id) ?? 0) + deliveryRuns(delivery));
-  }
-
-  const firstInnings = innings.find((row) => row.innings_number === 1);
-  const secondInnings = innings.find((row) => row.innings_number === 2);
-  if (!firstInnings || !secondInnings) return;
-
-  const firstTotal = runsByInnings.get(firstInnings.id) ?? 0;
-  const secondTotal = runsByInnings.get(secondInnings.id) ?? 0;
-  const { error: targetError } = await supabase.from("innings").update({ target_runs: firstTotal + 1 }).eq("id", secondInnings.id);
-  if (targetError) throw targetError;
-
-  const winner = secondTotal > firstTotal
-    ? teamName(match, secondInnings.batting_team_side)
-    : secondTotal === firstTotal
-      ? "Tie"
-      : teamName(match, oppositeSide(secondInnings.batting_team_side));
-  const { error: matchUpdateError } = await supabase.from("matches").update({ status: "completed", winner }).eq("id", matchId);
-  if (matchUpdateError) throw matchUpdateError;
-}
-
-function teamName(match: { team_a_name: string; team_b_name: string }, side: "a" | "b") {
-  return side === "a" ? match.team_a_name : match.team_b_name;
 }
 
 function oppositeSide(side: "a" | "b") {

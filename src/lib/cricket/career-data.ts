@@ -36,7 +36,8 @@ export async function loadCareerStatsData(): Promise<CareerStatsData> {
       .order("id")
       .range(from, to),
   );
-  const inningsIds = innings.map((inningsRow) => inningsRow.id);
+  const regulationInnings = innings.filter((inningsRow) => inningsRow.innings_kind !== "super_over");
+  const inningsIds = regulationInnings.map((inningsRow) => inningsRow.id);
   const deliveries = inningsIds.length
     ? await fetchAllPagesByIdChunks<DeliveryRow>(
       inningsIds,
@@ -51,5 +52,5 @@ export async function loadCareerStatsData(): Promise<CareerStatsData> {
     )
     : [];
 
-  return { matches, players, innings, deliveries };
+  return { matches, players, innings: regulationInnings, deliveries };
 }

@@ -434,7 +434,7 @@ export function chooseFeaturedMatch(matches: MatchRow[], now = new Date()) {
 }
 
 export function summarizePlayer(playerId: string, bundle: Pick<MatchBundle, "players" | "innings" | "deliveries">) {
-  const inningsSummaries = bundle.innings.map((innings) => summarizeInnings(innings, bundle.deliveries, bundle.players));
+  const inningsSummaries = bundle.innings.filter((innings) => innings.innings_kind !== "super_over").map((innings) => summarizeInnings(innings, bundle.deliveries, bundle.players));
   const battingInnings = inningsSummaries.map((summary) => summary.batters.find((batter) => batter.playerId === playerId)).filter(Boolean) as BatterFigure[];
   const bowlingInnings = inningsSummaries.map((summary) => summary.bowlers.find((bowler) => bowler.playerId === playerId)).filter(Boolean) as BowlerFigure[];
   const runs = battingInnings.reduce((sum, innings) => sum + innings.runs, 0);
@@ -501,8 +501,8 @@ export function replacementIsNeeded(dismissal: string | null | undefined) {
 }
 
 export function getChaseInfo(match: MatchRow, summary: InningsSummary | null): ChaseInfo | null {
-  if (!summary || summary.innings.innings_number !== 2 || !summary.innings.target_runs) return null;
-  const maxLegalBalls = match.overs_per_innings * 6;
+  if (!summary || !summary.innings.target_runs) return null;
+  const maxLegalBalls = summary.innings.max_legal_balls ?? match.overs_per_innings * 6;
   const ballsRemaining = Math.max(0, maxLegalBalls - summary.legalBalls);
   const runsNeeded = Math.max(0, summary.innings.target_runs - summary.runs);
   const requiredRunRate = ballsRemaining > 0 && runsNeeded > 0 ? runsNeeded / (ballsRemaining / 6) : null;

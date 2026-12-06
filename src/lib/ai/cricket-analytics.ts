@@ -115,6 +115,8 @@ export function matchScorecard(data: AiCricketData, matchId: string | null, matc
       const summary = inningsSummary(data, row.id);
       return {
         team: teamName(match, row.batting_team_side),
+        inningsType: row.innings_kind,
+        superOverRound: row.super_over_round,
         score: `${summary.runs}-${summary.wickets}`,
         overs: summary.overs,
         batters: summary.batters.map((batter) => ({ name: batter.name, runs: batter.runs, balls: batter.balls, dismissed: batter.dismissed, strikeRate: batter.strikeRate })),
@@ -128,7 +130,7 @@ export function tournamentRecords(data: AiCricketData, tournamentId: string, mat
   const matches = scopedMatches(data, { tournamentId, matchCategory });
   const matchIds = new Set(matches.map((match) => match.id));
   const squads = data.squads.filter((row) => matchIds.has(row.match_id));
-  const innings = data.innings.filter((row) => matchIds.has(row.match_id));
+  const innings = data.innings.filter((row) => matchIds.has(row.match_id) && row.innings_kind !== "super_over");
   const inningsIds = new Set(innings.map((row) => row.id));
   const deliveries = data.deliveries.filter((row) => inningsIds.has(row.innings_id));
   const tournament = data.tournaments.find((row) => row.id === tournamentId);
@@ -173,7 +175,7 @@ function scopedMatches(data: AiCricketData, scope: Scope) {
 function playerSnapshot(data: AiCricketData, matches: MatchRow[], playerId: string): PlayerSnapshot {
   const player = data.players.find((row) => row.id === playerId);
   const matchIds = new Set(matches.map((match) => match.id));
-  const innings = data.innings.filter((row) => matchIds.has(row.match_id));
+  const innings = data.innings.filter((row) => matchIds.has(row.match_id) && row.innings_kind !== "super_over");
   const deliveriesByInnings = groupDeliveries(data);
   let runs = 0;
   let balls = 0;

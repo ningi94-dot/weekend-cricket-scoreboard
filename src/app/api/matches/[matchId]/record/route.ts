@@ -30,7 +30,7 @@ export async function POST(request: Request, context: { params: Promise<{ matchI
     const supabase = getSupabaseServiceClient();
     const contextStartedAt = performance.now();
     const [matchResult, inningsResult, squadResult] = await Promise.all([
-      supabase.from("matches").select("id,overs_per_innings,team_a_name,team_b_name,joker_enabled,joker_player_id,single_batter_mode").eq("id", matchId).single(),
+      supabase.from("matches").select("id,overs_per_innings,team_a_name,team_b_name,joker_enabled,joker_player_id,single_batter_mode,tie_break_status").eq("id", matchId).single(),
       supabase
         .from("innings")
         .select("*")
@@ -112,10 +112,10 @@ export async function POST(request: Request, context: { params: Promise<{ matchI
 
     const legalBalls = liveState.legal_balls;
     const previousRuns = liveState.total_runs;
-    const maxLegalBalls = match.overs_per_innings * 6;
+    const maxLegalBalls = innings.max_legal_balls ?? match.overs_per_innings * 6;
     if (legalBalls >= maxLegalBalls) {
       await supabase.from("innings").update({ status: "completed", completed_at: new Date().toISOString() }).eq("id", innings.id);
-      return NextResponse.json({ message: `This innings is complete after ${match.overs_per_innings} overs.` }, { status: 409 });
+      return NextResponse.json({ message: `This innings is complete after ${formatBallLimit(maxLegalBalls)} overs.` }, { status: 409 });
     }
     const sequenceNumber = liveState.last_sequence_number + 1;
     const {
@@ -179,8 +179,10 @@ export async function POST(request: Request, context: { params: Promise<{ matchI
     const dismissedAfter = new Set(dismissedBefore);
     if (isWicket && body.dismissedPlayerId) dismissedAfter.add(body.dismissedPlayerId);
     const availableBatters = battingPlayerIds.filter((playerId) => !dismissedAfter.has(playerId));
-    const allOut = isWicket && availableBatters.length < (allowNoNonStriker ? 1 : 2);
-    const chaseCompleted = innings.innings_number === 2 && innings.target_runs !== null && nextRuns >= innings.target_runs;
+    const superOverAllOut = innings.innings_kind === "super_over" && dismissedAfter.size >= 2;
+    const regulationAllOut = innings.innings_kind !== "super_over" && isWicket && availableBatters.length < (allowNoNonStriker ? 1 : 2);
+    const allOut = superOverAllOut || regulationAllOut;
+    const chaseCompleted = innings.target_runs !== null && nextRuns >= innings.target_runs;
     const inningsIsComplete = nextLegalBalls >= maxLegalBalls || chaseCompleted || allOut;
     const overCompleted = isLegal && nextLegalBalls % 6 === 0;
     const needsNextBowler = overCompleted && !inningsIsComplete;
@@ -225,24 +227,43 @@ export async function POST(request: Request, context: { params: Promise<{ matchI
     let matchComplete = false;
     let winner: string | null = null;
     let updatedMatch = null;
-    if (innings.innings_number === 2 && inningsIsComplete) {
-      matchComplete = true;
+    let tieDecisionRequired = false;
+    if (innings.innings_kind === "regulation" && innings.innings_number === 2 && inningsIsComplete) {
       if (innings.target_runs !== null && nextRuns >= innings.target_runs) {
         winner = innings.batting_team_side === "a" ? match.team_a_name : match.team_b_name;
       } else if (innings.target_runs !== null && nextRuns === innings.target_runs - 1) {
-        winner = "Tie";
+        tieDecisionRequired = true;
       } else {
         const defendingSide = innings.batting_team_side === "a" ? "b" : "a";
         winner = defendingSide === "a" ? match.team_a_name : match.team_b_name;
       }
-      const { data: completedMatch, error: matchUpdateError } = await supabase.from("matches").update({ status: "completed", winner }).eq("id", matchId).select("*").single();
+      const matchUpdate = tieDecisionRequired
+        ? { status: "live" as const, winner: null, tie_break_status: "awaiting_decision" as const, result_method: null }
+        : { status: "completed" as const, winner, tie_break_status: "none" as const, result_method: "regulation" as const };
+      const { data: completedMatch, error: matchUpdateError } = await supabase.from("matches").update(matchUpdate).eq("id", matchId).select("*").single();
       if (matchUpdateError) throw matchUpdateError;
       updatedMatch = completedMatch;
+      matchComplete = !tieDecisionRequired;
+    } else if (innings.innings_kind === "super_over" && innings.target_runs !== null && inningsIsComplete) {
+      if (nextRuns === innings.target_runs - 1) {
+        tieDecisionRequired = true;
+        const { data: tiedMatch, error: tieError } = await supabase.from("matches").update({ status: "live", winner: null, tie_break_status: "awaiting_decision", result_method: null }).eq("id", matchId).select("*").single();
+        if (tieError) throw tieError;
+        updatedMatch = tiedMatch;
+      } else {
+        winner = nextRuns >= innings.target_runs
+          ? (innings.batting_team_side === "a" ? match.team_a_name : match.team_b_name)
+          : (innings.batting_team_side === "a" ? match.team_b_name : match.team_a_name);
+        const { data: completedMatch, error: matchUpdateError } = await supabase.from("matches").update({ status: "completed", winner, tie_break_status: "none", result_method: "super_over" }).eq("id", matchId).select("*").single();
+        if (matchUpdateError) throw matchUpdateError;
+        updatedMatch = completedMatch;
+        matchComplete = true;
+      }
     }
 
     const requestCompletedAt = performance.now();
     return NextResponse.json(
-      { delivery, innings: updatedInnings, match: updatedMatch, runs: deliveryRuns(delivery), inningsComplete: inningsIsComplete, matchComplete, winner, pendingAction, noNonStrikerWarning },
+      { delivery, innings: updatedInnings, match: updatedMatch, runs: deliveryRuns(delivery), inningsComplete: inningsIsComplete, matchComplete, winner, tieDecisionRequired, pendingAction, noNonStrikerWarning },
       {
         headers: {
           "Server-Timing": [
@@ -262,6 +283,10 @@ export async function POST(request: Request, context: { params: Promise<{ matchI
 
 function timingMetric(name: string, startedAt: number, completedAt: number) {
   return `${name};dur=${Math.max(0, completedAt - startedAt).toFixed(1)}`;
+}
+
+function formatBallLimit(legalBalls: number) {
+  return `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
 }
 
 function oppositeSide(side: "a" | "b") {
