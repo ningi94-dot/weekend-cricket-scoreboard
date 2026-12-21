@@ -145,7 +145,7 @@ export function MatchCenterClient({ matchId }: { matchId: string }) {
         ))}
       </div>
 
-      {selectedTab === "summary" && <SummaryTab match={match} current={current} summaries={summaries} />}
+      {selectedTab === "summary" && <SummaryTab match={match} current={current} summaries={summaries} players={players} />}
       {selectedTab === "scorecard" && <ScorecardTab match={match} summaries={summaries} initialSide={selectedScorecardSide} />}
       {selectedTab === "stats" && <StatsTab summaries={summaries} />}
       {selectedTab === "balls" && <BallsTab match={match} summaries={summaries} players={players} />}
@@ -156,11 +156,12 @@ export function MatchCenterClient({ matchId }: { matchId: string }) {
   );
 }
 
-function SummaryTab({ match, current, summaries }: { match: MatchRow; current: ReturnType<typeof summarizeInnings> | null; summaries: ReturnType<typeof summarizeInnings>[] }) {
+function SummaryTab({ match, current, summaries, players }: { match: MatchRow; current: ReturnType<typeof summarizeInnings> | null; summaries: ReturnType<typeof summarizeInnings>[]; players: PlayerRow[] }) {
   if (!current) return <EmptyPanel title="No score yet" text="Start the match from Record Score to create the first innings." />;
   const target = current.innings.target_runs;
   const required = target ? Math.max(0, target - current.runs) : null;
   const chase = getChaseInfo(match, current);
+  const playerOfMatch = match.player_of_match_id ? players.find((player) => player.id === match.player_of_match_id) : null;
   return (
     <div className="space-y-4">
       <section className="rounded-lg bg-[var(--brand-dark)] p-5 text-white">
@@ -175,6 +176,7 @@ function SummaryTab({ match, current, summaries }: { match: MatchRow; current: R
         {target && <p className="mt-4 text-center text-sm font-bold">Target {target} - Need {required} runs</p>}
         {chase && <ChasePanel chase={chase} compact />}
         {match.status === "completed" && match.winner && <p className="mt-4 rounded-lg bg-white/10 p-3 text-center text-sm font-bold">Result: {match.winner === "Tie" ? "Match tied" : `${match.winner} won`}</p>}
+        {playerOfMatch && <p className="mt-2 text-center text-sm font-bold text-amber-200">Man of the match: {playerOfMatch.name}</p>}
       </section>
       <TeamComparison match={match} summaries={summaries} />
       <FigureTable title="Batting" columns={["Batter", "R", "B", "4s", "6s", "SR"]} rows={current.batters.map((batter) => [batter.dismissed ? batter.name : `${batter.name} *`, batter.runs, batter.balls, batter.fours, batter.sixes, formatRate(batter.strikeRate)])} />
@@ -513,7 +515,7 @@ function RecordScoreTab({ match, players, squads, summaries, innings, onChanged,
   if (match.status === "completed") {
     return (
       <div className="space-y-4">
-        <ResultPanel match={match} summaries={summaries} />
+        <ResultPanel match={match} summaries={summaries} players={players} squads={squads} onChanged={onChanged} />
         <p className="rounded-lg bg-white p-4 text-sm text-[var(--muted)]">Need to fix a completed scorecard? Use the Corrections tab.</p>
       </div>
     );
@@ -767,10 +769,35 @@ function SuperOverSetupForm({ action, fixedBattingSide, match, players, squads, 
   );
 }
 
-function ResultPanel({ match, summaries }: { match: MatchRow; summaries: ReturnType<typeof summarizeInnings>[] }) {
+function ResultPanel({ match, summaries, players, squads, onChanged }: { match: MatchRow; summaries: ReturnType<typeof summarizeInnings>[]; players: PlayerRow[]; squads: SquadRow[]; onChanged: () => Promise<void> }) {
   const first = summaries.find((summary) => summary.innings.innings_kind !== "super_over" && summary.innings.innings_number === 1);
   const second = summaries.find((summary) => summary.innings.innings_kind !== "super_over" && summary.innings.innings_number === 2);
   const superOvers = summaries.filter((summary) => summary.innings.innings_kind === "super_over");
+  const [playerOfMatchId, setPlayerOfMatchId] = useState(match.player_of_match_id ?? "");
+  const [isSavingAward, setIsSavingAward] = useState(false);
+  const [awardMessage, setAwardMessage] = useState("");
+  const names = new Map(players.map((player) => [player.id, player.name]));
+  const participantIds = [...new Set([...squads.map((row) => row.player_id), ...(match.joker_player_id ? [match.joker_player_id] : [])])];
+  useEffect(() => { setPlayerOfMatchId(match.player_of_match_id ?? ""); }, [match.player_of_match_id]);
+
+  async function savePlayerOfMatch() {
+    setIsSavingAward(true);
+    setAwardMessage("");
+    const response = await fetch(`/api/matches/${match.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ playerOfMatchId: playerOfMatchId || null }),
+    });
+    const body = await response.json().catch(() => null);
+    setIsSavingAward(false);
+    if (!response.ok) {
+      setAwardMessage(body?.message ?? "Unable to save the man of the match.");
+      return;
+    }
+    setAwardMessage(playerOfMatchId ? "Man of the match saved." : "Man of the match cleared.");
+    await onChanged();
+  }
+
   return (
     <section className="rounded-lg bg-white p-5 text-center shadow-sm">
       <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--brand)]">Match result</p>
@@ -780,6 +807,16 @@ function ResultPanel({ match, summaries }: { match: MatchRow; summaries: ReturnT
         {second && <div className="rounded-lg bg-stone-50 p-3"><p className="font-bold">{teamName(match, second.innings.batting_team_side)}</p><p>{second.runs}-{second.wickets} ({second.overs})</p></div>}
       </div>
       {superOvers.length > 0 && <div className="mt-4 border-t border-[var(--line)] pt-4"><p className="text-xs font-bold uppercase tracking-[0.14em] text-violet-700">Super Over</p><div className="mt-2 grid gap-2 sm:grid-cols-2">{superOvers.map((summary) => <div key={summary.innings.id} className="rounded-lg bg-violet-50 p-3"><p className="font-bold">Round {summary.innings.super_over_round}: {teamName(match, summary.innings.batting_team_side)}</p><p>{summary.runs}-{summary.wickets} ({summary.overs})</p></div>)}</div></div>}
+      <div className="mt-5 border-t border-[var(--line)] pt-4 text-left">
+        <label className="block text-sm font-bold">Man of the match
+          <select value={playerOfMatchId} onChange={(event) => { setPlayerOfMatchId(event.target.value); setAwardMessage(""); }} className="mt-1 min-h-11 w-full rounded-lg border border-[var(--line)] bg-white px-3 font-normal">
+            <option value="">Not selected</option>
+            {participantIds.map((playerId) => <option key={playerId} value={playerId}>{names.get(playerId) ?? "Unknown player"}{playerId === match.joker_player_id ? " (Joker)" : ""}</option>)}
+          </select>
+        </label>
+        {awardMessage && <p className={`mt-2 text-sm font-semibold ${awardMessage.startsWith("Unable") || awardMessage.startsWith("Choose") ? "text-red-700" : "text-[var(--brand-dark)]"}`}>{awardMessage}</p>}
+        <button type="button" onClick={() => void savePlayerOfMatch()} disabled={isSavingAward} className="mt-3 min-h-11 w-full rounded-lg bg-[var(--brand)] px-4 text-sm font-black text-white disabled:opacity-60">{isSavingAward ? "Saving..." : "Save award"}</button>
+      </div>
     </section>
   );
 }

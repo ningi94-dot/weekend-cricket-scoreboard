@@ -12,6 +12,7 @@ type PatchBody = {
   location?: string;
   oversPerInnings?: number;
   countsTowardCareerStats?: boolean;
+  playerOfMatchId?: string | null;
 };
 
 export async function PATCH(request: Request, context: { params: Promise<{ matchId: string }> }) {
@@ -25,7 +26,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ match
       body.location !== undefined ||
       body.oversPerInnings !== undefined;
     const updatesCareerStats = typeof body.countsTowardCareerStats === "boolean";
-    if (updatesCareerStats || !updatesPublicPreStartInfo || typeof body.singleBatterMode === "boolean") {
+    const updatesPlayerOfMatch = body.playerOfMatchId !== undefined;
+    if (updatesCareerStats || updatesPlayerOfMatch || !updatesPublicPreStartInfo || typeof body.singleBatterMode === "boolean") {
       await requireScorerSession();
     }
 
@@ -42,6 +44,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ match
       overs_per_innings?: number;
       toss_winner?: string | null;
       counts_toward_career_stats?: boolean;
+      player_of_match_id?: string | null;
     } = {};
 
     if (typeof body.singleBatterMode === "boolean") {
@@ -53,6 +56,26 @@ export async function PATCH(request: Request, context: { params: Promise<{ match
         return NextResponse.json({ message: "Tournament matches must count toward player career statistics." }, { status: 409 });
       }
       update.counts_toward_career_stats = body.countsTowardCareerStats;
+    }
+
+    if (updatesPlayerOfMatch) {
+      if (match.status !== "completed") {
+        return NextResponse.json({ message: "Man of the match can be assigned only after the match is completed." }, { status: 409 });
+      }
+      const playerId = typeof body.playerOfMatchId === "string" && body.playerOfMatchId.trim() ? body.playerOfMatchId.trim() : null;
+      if (playerId && playerId !== match.joker_player_id) {
+        const { data: squadPlayer, error: squadError } = await supabase
+          .from("match_squads")
+          .select("player_id")
+          .eq("match_id", matchId)
+          .eq("player_id", playerId)
+          .maybeSingle();
+        if (squadError) throw squadError;
+        if (!squadPlayer) {
+          return NextResponse.json({ message: "Choose a player who participated in this match." }, { status: 400 });
+        }
+      }
+      update.player_of_match_id = playerId;
     }
 
     if (updatesPublicPreStartInfo) {

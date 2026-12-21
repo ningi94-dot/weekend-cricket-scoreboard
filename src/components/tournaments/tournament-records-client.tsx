@@ -44,6 +44,8 @@ export function TournamentRecordsClient({ tournamentId }: { tournamentId: string
   }, [tournamentId]);
 
   const leaders = useMemo(() => tournamentLeaders(matches, players, squads, innings, deliveries), [matches, players, squads, innings, deliveries]);
+  const playerNames = useMemo(() => new Map(players.map((player) => [player.id, player.name])), [players]);
+  const completedMatches = useMemo(() => matches.filter((match) => match.status === "completed").sort((a, b) => b.match_date.localeCompare(a.match_date) || b.id.localeCompare(a.id)), [matches]);
 
   if (isLoading) return <p className="text-sm text-[var(--muted)]">Loading tournament records...</p>;
   if (!tournament) return <EmptyState title="Tournament not found" description={message || "Open the tournament hub and choose an existing tournament."} />;
@@ -58,12 +60,34 @@ export function TournamentRecordsClient({ tournamentId }: { tournamentId: string
         <p className="mt-1 text-sm text-[var(--muted)]">{tournament.location ?? "Tournament"}{tournament.start_date ? ` - ${formatTournamentDate(tournament.start_date)}` : ""}</p>
       </header>
       <div className="grid gap-4">
+        <MatchAwardsSection matches={completedMatches} playerNames={playerNames} />
         <RecordSection title="Most runs in a game" rows={leaders.records.mostRuns} />
         <RecordSection title="Best strike rate in a game" rows={leaders.records.bestStrikeRate} />
         <RecordSection title="Most wickets in a game" rows={leaders.records.mostWickets} />
         <RecordSection title="Best economy in a game" rows={leaders.records.bestEconomy} />
         <RecordSection title="Best partnership" rows={leaders.records.bestPartnership} />
       </div>
+    </section>
+  );
+}
+
+function MatchAwardsSection({ matches, playerNames }: { matches: MatchRow[]; playerNames: Map<string, string> }) {
+  return (
+    <section className="rounded-lg border border-[var(--line)] bg-white p-4">
+      <h2 className="font-black">Man of the match awards</h2>
+      <ul className="mt-3 space-y-2 text-sm">
+        {matches.length ? matches.map((match) => (
+          <li key={match.id} className="rounded-lg bg-stone-50 p-3">
+            <Link href={`/matches/${match.id}`} className="flex items-start justify-between gap-3">
+              <span className="min-w-0">
+                <span className="block font-black">{match.team_a_name} vs {match.team_b_name}</span>
+                <span className="block text-xs text-[var(--muted)]">{formatTournamentDate(match.match_date)}</span>
+              </span>
+              <span className={`shrink-0 text-right font-black ${match.player_of_match_id ? "text-[var(--brand)]" : "text-[var(--muted)]"}`}>{match.player_of_match_id ? playerNames.get(match.player_of_match_id) ?? "Unknown player" : "Not assigned"}</span>
+            </Link>
+          </li>
+        )) : <li className="rounded-lg bg-stone-50 p-3 text-[var(--muted)]">No completed matches yet.</li>}
+      </ul>
     </section>
   );
 }
