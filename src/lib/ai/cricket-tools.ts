@@ -71,7 +71,7 @@ export function createCricketToolset(): { tools: AiToolDefinition[]; executeTool
     },
     {
       name: "compare_selected_teams",
-      description: "Compare the saved teams for an upcoming match using transparent batting, bowling, and fielding statistics. Returns career and recent-five form separately, excludes the joker, and marks players without history as insufficient data.",
+      description: "Compare the saved teams for an upcoming match using complete player-level and team-level batting, bowling, fielding, captaincy, experience, and winning statistics. Returns scoped career and recent-five form separately, excludes the joker, and marks players without history as insufficient data.",
       parameters: objectSchema({
         match_id: { type: "string" },
         match_category: matchCategoryProperty,
