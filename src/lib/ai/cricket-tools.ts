@@ -25,9 +25,9 @@ export function createCricketToolset(): { tools: AiToolDefinition[]; executeTool
     },
     {
       name: "get_player_leaderboard",
-      description: "Return a verified player leaderboard for one historical statistic. Winning appearances count selected squad members on the winning side and always exclude jokers.",
+      description: "Return a verified player leaderboard for one historical statistic. captain_matches counts every completed scoped match where the player was selected as captain; captain_wins counts only wins as captain. Winning appearances count selected squad members on the winning side and always exclude jokers.",
       parameters: objectSchema({
-        metric: { type: "string", enum: ["winning_appearances", "captain_wins", "matches", "runs", "batting_average", "strike_rate", "wickets", "economy", "maidens", "catches", "keeper_catches", "fielder_catches", "dropped_catches", "stumpings", "run_outs"] },
+        metric: { type: "string", enum: ["winning_appearances", "captain_matches", "captain_wins", "matches", "runs", "batting_average", "strike_rate", "wickets", "economy", "maidens", "catches", "keeper_catches", "fielder_catches", "dropped_catches", "stumpings", "run_outs"], description: "Use captain_matches for most games as captain or captain appearances. Use captain_wins only for wins as captain." },
         match_category: matchCategoryProperty,
         tournament_id: tournamentIdProperty,
         limit: { type: "integer", minimum: 1, maximum: 10 },

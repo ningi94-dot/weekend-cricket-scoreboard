@@ -14,6 +14,7 @@ type PlayerSnapshot = {
   name: string;
   matches: number;
   winningAppearances: number;
+  captainMatches: number;
   captainWins: number;
   runs: number;
   balls: number;
@@ -222,6 +223,7 @@ function playerSnapshot(data: AiCricketData, matches: MatchRow[], playerId: stri
 
   const squadMatches = data.squads.filter((row) => row.player_id === playerId && matchIds.has(row.match_id));
   squadMatches.forEach((row) => involvedMatches.add(row.match_id));
+  const captainMatches = new Set(squadMatches.filter((row) => row.is_captain).map((row) => row.match_id)).size;
   let winningAppearances = 0;
   let captainWins = 0;
   for (const match of matches) {
@@ -238,6 +240,7 @@ function playerSnapshot(data: AiCricketData, matches: MatchRow[], playerId: stri
     name: player?.name ?? "Unknown player",
     matches: involvedMatches.size,
     winningAppearances,
+    captainMatches,
     captainWins,
     runs,
     balls,
@@ -301,6 +304,7 @@ function aggregateTeam(data: AiCricketData, history: MatchRow[], playerIds: stri
 function metricValue(row: PlayerSnapshot, metric: string) {
   const values: Record<string, number | null> = {
     winning_appearances: row.winningAppearances,
+    captain_matches: row.captainMatches,
     captain_wins: row.captainWins,
     matches: row.matches,
     runs: row.runs,

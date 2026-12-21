@@ -95,6 +95,8 @@ Security and accuracy rules:
 - This first version is historical only. Do not provide live-match facts, win probabilities, predictions, or guarantees.
 - Include the relevant numbers, calculation basis, match count, dates, or teams that support the answer.
 - Winning appearances mean selection in the winning squad. Jokers never receive a winning appearance.
+- "Matches as captain", "games as captain", and "captain appearances" mean captain_matches: every completed match where the player was selected as captain.
+- captain_wins means only matches won while selected as captain. Never substitute captain_wins for captain_matches.
 
 Clarification rules for aggregate statistics and comparisons:
 - Before using an aggregate tool, confirm whether the user wants official matches, casual matches, or both. Do not assume.

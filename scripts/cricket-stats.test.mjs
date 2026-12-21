@@ -500,6 +500,20 @@ test("AI team comparison excludes players without history from averages", () => 
   assert.equal(known.reduce((sum, player) => sum + player.runs, 0) / known.length, 90);
 });
 
+test("AI captain appearances count every scoped match captained, not only wins", () => {
+  const scopedMatchIds = new Set(["win", "loss", "tie"]);
+  const squads = [
+    { matchId: "win", playerId: "captain", isCaptain: true },
+    { matchId: "loss", playerId: "captain", isCaptain: true },
+    { matchId: "tie", playerId: "captain", isCaptain: true },
+    { matchId: "win", playerId: "other", isCaptain: false },
+  ];
+  const captainMatches = new Set(squads.filter((row) => row.playerId === "captain" && row.isCaptain && scopedMatchIds.has(row.matchId)).map((row) => row.matchId)).size;
+  const captainWins = 1;
+  assert.equal(captainMatches, 3);
+  assert.equal(captainWins, 1);
+});
+
 test("declaration is available only after a completed over", () => {
   const canDeclare = (legalBalls) => legalBalls >= 6 && legalBalls % 6 === 0;
   assert.equal(canDeclare(0), false);

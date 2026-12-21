@@ -4,6 +4,8 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { AiChatMessage } from "@/lib/ai/types";
 
+const defaultQuestions = ["Compare teams for upcoming match"];
+
 export function CricketAiChat() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -58,9 +60,8 @@ export function CricketAiChat() {
     }
   }
 
-  async function sendQuestion(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const content = question.trim();
+  async function askQuestion(value: string) {
+    const content = value.trim();
     if (!content || isSending) return;
     const nextMessages = [...messages, { role: "user" as const, content }];
     setMessages(nextMessages);
@@ -85,6 +86,11 @@ export function CricketAiChat() {
     } finally {
       setIsSending(false);
     }
+  }
+
+  async function sendQuestion(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await askQuestion(question);
   }
 
   if (isRecordTab) return null;
@@ -129,8 +135,11 @@ export function CricketAiChat() {
             <>
               <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto p-4">
                 {!messages.length && (
-                  <div className="rounded-lg bg-emerald-50 p-3 text-sm text-[var(--brand-dark)]">
-                    Ask about players, teams, tournaments, scorecards, or compare saved teams before a match.
+                  <div className="space-y-3 rounded-lg bg-emerald-50 p-3 text-sm text-[var(--brand-dark)]">
+                    <p>Ask about players, teams, tournaments, scorecards, or compare saved teams before a match.</p>
+                    <div className="flex flex-wrap gap-2">
+                      {defaultQuestions.map((defaultQuestion) => <button key={defaultQuestion} type="button" onClick={() => void askQuestion(defaultQuestion)} disabled={isSending} className="min-h-9 rounded-full border border-emerald-200 bg-white px-3 text-left text-xs font-bold text-[var(--brand-dark)] disabled:opacity-50">{defaultQuestion}</button>)}
+                    </div>
                   </div>
                 )}
                 {messages.map((row, index) => (
