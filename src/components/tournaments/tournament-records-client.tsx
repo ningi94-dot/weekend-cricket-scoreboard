@@ -96,7 +96,6 @@ function MatchAwardsSection({ rows }: { rows: MatchAwardRow[] }) {
               </span>
               <span className={`shrink-0 text-right font-black ${row.playerName ? "text-[var(--brand)]" : "text-[var(--muted)]"}`}>
                 <span className="block">{row.playerName ?? "Not assigned"}</span>
-                {row.isDefault && <span className="block text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">Default</span>}
               </span>
             </Link>
           </li>

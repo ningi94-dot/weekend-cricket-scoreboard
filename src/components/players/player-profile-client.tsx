@@ -57,7 +57,10 @@ export function PlayerProfileClient({ playerId }: { playerId: string }) {
 
   return (
     <section className="space-y-4">
-      <Link href="/players" className="text-sm font-bold text-[var(--brand)]">Back to players</Link>
+      <div className="flex items-center justify-between gap-3">
+        <Link href="/players" className="text-sm font-bold text-[var(--brand)]">Back to players</Link>
+        <Link href={`/players/compare?a=${playerId}`} className="min-h-9 rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm font-bold text-[var(--brand)]">Compare</Link>
+      </div>
       {message && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{message}</p>}
       <header className="rounded-lg bg-white p-5 text-center shadow-sm">
         <span className="mx-auto grid size-20 place-items-center rounded-full bg-emerald-100 text-2xl font-black text-[var(--brand-dark)]">{initials(player.name)}</span>

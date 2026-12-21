@@ -186,11 +186,14 @@ export function PlayersClient() {
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--brand)]">Squad</p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Players</h1>
         </div>
-        {isScorer ? (
-          <button onClick={() => void logout()} className="min-h-10 rounded-lg border border-[var(--line)] bg-white px-4 text-sm font-bold text-[var(--brand)]">Logout</button>
-        ) : (
-          <button onClick={() => setIsLoginOpen(true)} className="min-h-10 rounded-lg bg-[var(--brand)] px-4 text-sm font-bold text-white">Login</button>
-        )}
+        <div className="flex items-center gap-2">
+          <Link href="/players/compare" className="min-h-10 rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-sm font-bold text-[var(--brand)]">Compare</Link>
+          {isScorer ? (
+            <button onClick={() => void logout()} className="min-h-10 rounded-lg border border-[var(--line)] bg-white px-3 text-sm font-bold text-[var(--brand)]">Logout</button>
+          ) : (
+            <button onClick={() => setIsLoginOpen(true)} className="min-h-10 rounded-lg bg-[var(--brand)] px-3 text-sm font-bold text-white">Login</button>
+          )}
+        </div>
       </header>
       {message && <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{message}</p>}
       <div className="mb-5 flex gap-3">

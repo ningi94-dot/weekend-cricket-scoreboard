@@ -5,7 +5,7 @@ export type TournamentRow = { id: string; name: string; start_date: string | nul
 export type CapTone = "orange" | "purple";
 export type CapDisplayRow = { id: string; rank: number; name: string; value: string; detail: string; isLeader: boolean };
 export type PerformanceRow = { id: string; rank: number; name: string; value: string; detail: string; isLeader: boolean; sortValue?: number; tieValue?: number };
-export type MatchAwardRow = { matchId: string; matchDate: string; teamA: string; teamB: string; playerId: string | null; playerName: string | null; isDefault: boolean };
+export type MatchAwardRow = { matchId: string; matchDate: string; teamA: string; teamB: string; playerId: string | null; playerName: string | null };
 
 const TOURNAMENT_RANKING_LIMIT = 10;
 
@@ -143,19 +143,14 @@ export function tournamentLeaders(matches: MatchRow[], players: PlayerRow[], squ
   const matchAwards: MatchAwardRow[] = eligibleMatches
     .filter((match) => match.status === "completed")
     .sort((a, b) => b.match_date.localeCompare(a.match_date) || b.id.localeCompare(a.id))
-    .map((match) => {
-      const suggested = match.player_of_match_id ? null : suggestedPlayerOfMatch(match, summaries);
-      const playerId = match.player_of_match_id ?? suggested?.playerId ?? null;
-      return {
-        matchId: match.id,
-        matchDate: match.match_date,
-        teamA: match.team_a_name,
-        teamB: match.team_b_name,
-        playerId,
-        playerName: playerId ? playerNames.get(playerId) ?? suggested?.name ?? "Unknown player" : null,
-        isDefault: !match.player_of_match_id && Boolean(suggested),
-      };
-    });
+    .map((match) => ({
+      matchId: match.id,
+      matchDate: match.match_date,
+      teamA: match.team_a_name,
+      teamB: match.team_b_name,
+      playerId: match.player_of_match_id,
+      playerName: match.player_of_match_id ? playerNames.get(match.player_of_match_id) ?? "Unknown player" : null,
+    }));
 
   return {
     batting: [...batting.values()].sort((a, b) => b.runs - a.runs || (b.strikeRate ?? 0) - (a.strikeRate ?? 0)).slice(0, TOURNAMENT_RANKING_LIMIT),
