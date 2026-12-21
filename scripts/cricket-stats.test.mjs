@@ -485,13 +485,23 @@ test("AI winning appearances exclude a joker even when the joker is in the winni
   assert.equal(receivesWin, false);
 });
 
-test("AI historical scope excludes test and unfinished matches", () => {
+test("AI historical scope follows career eligibility and excludes unfinished matches", () => {
   const matches = [
     { id: "official", status: "completed", isTest: false, counts: true },
-    { id: "test", status: "completed", isTest: true, counts: true },
+    { id: "legacy-test", status: "completed", isTest: true, counts: true },
+    { id: "casual", status: "completed", isTest: false, counts: false },
     { id: "live", status: "live", isTest: false, counts: true },
   ];
-  assert.deepEqual(matches.filter((match) => match.status === "completed" && !match.isTest && match.counts).map((match) => match.id), ["official"]);
+  assert.deepEqual(matches.filter((match) => match.status === "completed" && match.counts).map((match) => match.id), ["official", "legacy-test"]);
+});
+
+test("AI captain wins include a career-eligible match with a legacy test flag", () => {
+  const matches = [
+    { id: "one", status: "completed", counts: true, isTest: false, winner: "A" },
+    { id: "two", status: "completed", counts: true, isTest: true, winner: "A" },
+  ];
+  const captainRows = matches.filter((match) => match.status === "completed" && match.counts && match.winner === "A");
+  assert.equal(captainRows.length, 2);
 });
 
 test("AI team comparison excludes players without history from averages", () => {

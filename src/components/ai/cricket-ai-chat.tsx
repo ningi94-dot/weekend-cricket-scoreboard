@@ -135,11 +135,8 @@ export function CricketAiChat() {
             <>
               <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto p-4">
                 {!messages.length && (
-                  <div className="space-y-3 rounded-lg bg-emerald-50 p-3 text-sm text-[var(--brand-dark)]">
-                    <p>Ask about players, teams, tournaments, scorecards, or compare saved teams before a match.</p>
-                    <div className="flex flex-wrap gap-2">
-                      {defaultQuestions.map((defaultQuestion) => <button key={defaultQuestion} type="button" onClick={() => void askQuestion(defaultQuestion)} disabled={isSending} className="min-h-9 rounded-full border border-emerald-200 bg-white px-3 text-left text-xs font-bold text-[var(--brand-dark)] disabled:opacity-50">{defaultQuestion}</button>)}
-                    </div>
+                  <div className="rounded-lg bg-emerald-50 p-3 text-sm text-[var(--brand-dark)]">
+                    Ask about players, teams, tournaments, scorecards, or compare saved teams before a match.
                   </div>
                 )}
                 {messages.map((row, index) => (
@@ -149,6 +146,12 @@ export function CricketAiChat() {
                 ))}
                 {isSending && <div className="max-w-[90%] rounded-xl bg-stone-100 px-3 py-2 text-sm text-[var(--muted)]">Checking the scorebooks...</div>}
                 {message && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{message}</p>}
+              </div>
+              <div className="border-t border-[var(--line)] px-3 pt-3">
+                <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--muted)]">Suggested question</p>
+                <div className="flex flex-wrap gap-2">
+                  {defaultQuestions.map((defaultQuestion) => <button key={defaultQuestion} type="button" onClick={() => void askQuestion(defaultQuestion)} disabled={isSending} className="min-h-9 rounded-full border border-emerald-200 bg-emerald-50 px-3 text-left text-xs font-bold text-[var(--brand-dark)] disabled:opacity-50">{defaultQuestion}</button>)}
+                </div>
               </div>
               <form onSubmit={sendQuestion} className="border-t border-[var(--line)] p-3">
                 <label className="sr-only" htmlFor="cricket-ai-question">Ask Cricket AI</label>

@@ -165,7 +165,6 @@ export function compareSelectedTeams(data: AiCricketData, matchId: string, scope
 function scopedMatches(data: AiCricketData, scope: Scope) {
   return data.matches.filter((match) => {
     if (match.status !== "completed") return false;
-    if (match.is_test) return false;
     if (scope.matchCategory === "official" && !match.counts_toward_career_stats) return false;
     if (scope.matchCategory === "casual" && match.counts_toward_career_stats) return false;
     if (scope.tournamentId && match.tournament_id !== scope.tournamentId) return false;
@@ -227,11 +226,11 @@ function playerSnapshot(data: AiCricketData, matches: MatchRow[], playerId: stri
   let winningAppearances = 0;
   let captainWins = 0;
   for (const match of matches) {
-    if (!match.winner || match.winner === "Tie" || match.joker_player_id === playerId) continue;
+    if (!match.winner || match.winner === "Tie") continue;
     const winningSide = match.winner === match.team_a_name ? "a" : match.winner === match.team_b_name ? "b" : null;
     const squad = squadMatches.find((row) => row.match_id === match.id && row.team_side === winningSide);
     if (!squad) continue;
-    winningAppearances += 1;
+    if (match.joker_player_id !== playerId) winningAppearances += 1;
     if (squad.is_captain) captainWins += 1;
   }
 
