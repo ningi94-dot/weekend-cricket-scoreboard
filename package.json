@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "node --test scripts/cricket-stats.test.mjs"
+    "test": "node --test scripts/cricket-stats.test.mjs",
+    "backup:data": "node scripts/backup-supabase-data.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
