@@ -5,6 +5,7 @@ export type TournamentRow = { id: string; name: string; start_date: string | nul
 export type CapTone = "orange" | "purple";
 export type CapDisplayRow = { id: string; rank: number; name: string; value: string; detail: string; isLeader: boolean };
 export type PerformanceRow = { id: string; rank: number; name: string; value: string; detail: string; isLeader: boolean; sortValue?: number; tieValue?: number };
+export type MatchAwardRow = { matchId: string; matchDate: string; teamA: string; teamB: string; playerId: string | null; playerName: string | null; isDefault: boolean };
 
 const TOURNAMENT_RANKING_LIMIT = 10;
 
@@ -139,6 +140,22 @@ export function tournamentLeaders(matches: MatchRow[], players: PlayerRow[], squ
   const hasExtendedSchedule = eligibleMatches.length > 3;
   const minimumBattingMatches = hasExtendedSchedule ? 3 : 0;
   const minimumEconomyBalls = hasExtendedSchedule ? 60 : 12;
+  const matchAwards: MatchAwardRow[] = eligibleMatches
+    .filter((match) => match.status === "completed")
+    .sort((a, b) => b.match_date.localeCompare(a.match_date) || b.id.localeCompare(a.id))
+    .map((match) => {
+      const suggested = match.player_of_match_id ? null : suggestedPlayerOfMatch(match, summaries);
+      const playerId = match.player_of_match_id ?? suggested?.playerId ?? null;
+      return {
+        matchId: match.id,
+        matchDate: match.match_date,
+        teamA: match.team_a_name,
+        teamB: match.team_b_name,
+        playerId,
+        playerName: playerId ? playerNames.get(playerId) ?? suggested?.name ?? "Unknown player" : null,
+        isDefault: !match.player_of_match_id && Boolean(suggested),
+      };
+    });
 
   return {
     batting: [...batting.values()].sort((a, b) => b.runs - a.runs || (b.strikeRate ?? 0) - (a.strikeRate ?? 0)).slice(0, TOURNAMENT_RANKING_LIMIT),
@@ -148,6 +165,7 @@ export function tournamentLeaders(matches: MatchRow[], players: PlayerRow[], squ
     maidens: [...bowling.values()].filter((row) => row.maidens > 0).sort((a, b) => b.maidens - a.maidens || (a.economy ?? 999) - (b.economy ?? 999) || a.name.localeCompare(b.name)).slice(0, TOURNAMENT_RANKING_LIMIT),
     captainWins: [...captainWins.values()].sort((a, b) => b.wins - a.wins || a.name.localeCompare(b.name)).slice(0, TOURNAMENT_RANKING_LIMIT),
     catches: [...catches.values()].sort((a, b) => b.catches - a.catches || a.name.localeCompare(b.name)).slice(0, TOURNAMENT_RANKING_LIMIT),
+    matchAwards,
     records: {
       mostRuns: rankPerformances(records.mostRuns, (a, b) => Number.parseInt(b.value, 10) - Number.parseInt(a.value, 10)),
       bestStrikeRate: rankPerformances(records.bestStrikeRate, (a, b) => Number(b.value) - Number(a.value)),
@@ -156,6 +174,14 @@ export function tournamentLeaders(matches: MatchRow[], players: PlayerRow[], squ
       bestPartnership: rankPerformances(records.bestPartnership, (a, b) => (b.sortValue ?? 0) - (a.sortValue ?? 0) || (a.tieValue ?? 999) - (b.tieValue ?? 999)),
     },
   };
+}
+
+export function suggestedPlayerOfMatch(match: MatchRow, summaries: ReturnType<typeof summarizeInnings>[]) {
+  const winningSide = match.winner === match.team_a_name ? "a" : match.winner === match.team_b_name ? "b" : null;
+  if (!winningSide) return null;
+  const winningInnings = summaries.find((summary) => summary.innings.match_id === match.id && summary.innings.innings_kind !== "super_over" && summary.innings.batting_team_side === winningSide);
+  if (!winningInnings?.batters.length) return null;
+  return [...winningInnings.batters].sort((a, b) => b.runs - a.runs || (b.strikeRate ?? -1) - (a.strikeRate ?? -1) || a.balls - b.balls || a.name.localeCompare(b.name))[0];
 }
 
 function rankPerformances(rows: PerformanceRow[], sortFn: (a: PerformanceRow, b: PerformanceRow) => number) {

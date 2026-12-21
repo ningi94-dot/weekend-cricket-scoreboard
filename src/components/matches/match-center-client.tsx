@@ -9,6 +9,7 @@ import type { ExtraType, NoBallRunsSource } from "@/lib/cricket/scoring";
 import { deliveryAccessibleLabel, deliveryLabel, deliveryRuns, dismissalNeedsFielder, dismissalText, formatOvers, formatRate, getChaseInfo, scoreProgression, summarizeInnings, teamName, type DeliveryRow, type InningsRow, type MatchRow, type PlayerRow, type ScoreProgressionPoint } from "@/lib/cricket/stats";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { fetchAllPages, fetchAllPagesByIdChunks } from "@/lib/supabase/fetch-all";
+import { suggestedPlayerOfMatch } from "@/lib/cricket/tournament-stats";
 
 type SquadRow = { match_id: string; player_id: string; team_side: "a" | "b"; is_captain: boolean; sort_order: number };
 type Tab = "summary" | "scorecard" | "stats" | "balls" | "info" | "record" | "corrections";
@@ -773,12 +774,13 @@ function ResultPanel({ match, summaries, players, squads, onChanged }: { match: 
   const first = summaries.find((summary) => summary.innings.innings_kind !== "super_over" && summary.innings.innings_number === 1);
   const second = summaries.find((summary) => summary.innings.innings_kind !== "super_over" && summary.innings.innings_number === 2);
   const superOvers = summaries.filter((summary) => summary.innings.innings_kind === "super_over");
-  const [playerOfMatchId, setPlayerOfMatchId] = useState(match.player_of_match_id ?? "");
+  const suggestedAward = suggestedPlayerOfMatch(match, summaries);
+  const [playerOfMatchId, setPlayerOfMatchId] = useState(match.player_of_match_id ?? suggestedAward?.playerId ?? "");
   const [isSavingAward, setIsSavingAward] = useState(false);
   const [awardMessage, setAwardMessage] = useState("");
   const names = new Map(players.map((player) => [player.id, player.name]));
   const participantIds = [...new Set([...squads.map((row) => row.player_id), ...(match.joker_player_id ? [match.joker_player_id] : [])])];
-  useEffect(() => { setPlayerOfMatchId(match.player_of_match_id ?? ""); }, [match.player_of_match_id]);
+  useEffect(() => { setPlayerOfMatchId(match.player_of_match_id ?? suggestedAward?.playerId ?? ""); }, [match.player_of_match_id, suggestedAward?.playerId]);
 
   async function savePlayerOfMatch() {
     setIsSavingAward(true);
